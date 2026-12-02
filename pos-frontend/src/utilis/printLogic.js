@@ -5,8 +5,8 @@ import { getOrderTypeLabel } from '../constants/orderTypes.js';
 import { formatOrderNumber } from './orderLogic.js';
 import { formatPrice } from './formatPrice.js';
 import { formatDateTime } from './formatDate.js';
-
-const isWholeNumber = (value) => Number.isInteger(value) && value >= 0;
+import { isMinorAmount } from '@pos-shared/money.js';
+import { checkOrderTotals } from '@pos-shared/orderRules.js';
 
 // Returns '' if the order is safe to print, otherwise a message for the cashier.
 // type is 'receipt' (default) or 'kitchen'.
@@ -20,28 +20,23 @@ export const getPrintProblem = (order, type = 'receipt') => {
   if (!Array.isArray(items) || items.length === 0) {
     return 'This order has no items, so it cannot be printed.';
   }
-  const itemsAreValid = items.every(
+  const itemsAreReadable = items.every(
     (item) =>
       item &&
       typeof item.name === 'string' &&
-      isWholeNumber(item.price) &&
       Number.isInteger(item.quantity) &&
       item.quantity > 0
   );
-  if (!itemsAreValid || !Number.isInteger(order.orderNumber)) {
+  if (!itemsAreReadable || !Number.isInteger(order.orderNumber)) {
     return 'This order has damaged details, so it cannot be printed.';
   }
 
   if (type === 'kitchen') return '';
 
-  const itemsTotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discount = order.discountAmount ?? 0;
-  const totalsAddUp =
-    order.subtotal === itemsTotal &&
-    isWholeNumber(discount) &&
-    discount <= order.subtotal &&
-    order.total === order.subtotal - discount;
-  if (!totalsAddUp) return "This order's totals do not add up, so it cannot be printed.";
+  if (!items.every((item) => isMinorAmount(item.unitPriceMinor))) {
+    return 'This order has damaged details, so it cannot be printed.';
+  }
+  if (!checkOrderTotals(order)) return "This order's totals do not add up, so it cannot be printed.";
 
   return '';
 };
@@ -59,14 +54,15 @@ const getReceiptDetailLines = (order) => {
 
 // Everything the customer receipt shows, already formatted as text.
 export const buildReceipt = (order, restaurant) => {
-  const discountAmount = order.discountAmount ?? 0;
+  const discountAmountMinor = order.discountAmountMinor ?? 0;
+  const taxTotalMinor = order.taxTotalMinor ?? 0;
   const discount = order.discount;
   return {
     restaurantName: restaurant.name,
     address: restaurant.address,
     phone: restaurant.phone,
     footerMessage: restaurant.footerMessage,
-    orderNumber: formatOrderNumber(order.orderNumber),
+    orderNumber: formatOrderNumber(order.orderNumber, order.terminalCode),
     dateTime: formatDateTime(order.createdAt),
     typeLabel: getOrderTypeLabel(order.orderType),
     detailLines: getReceiptDetailLines(order),
@@ -74,18 +70,20 @@ export const buildReceipt = (order, restaurant) => {
       key: `${item.id}-${index}`,
       name: item.name,
       quantity: item.quantity,
-      unitPrice: formatPrice(item.price),
-      lineTotal: formatPrice(item.price * item.quantity),
+      unitPrice: formatPrice(item.unitPriceMinor),
+      lineTotal: formatPrice(item.unitPriceMinor * item.quantity),
     })),
-    subtotal: formatPrice(order.subtotal),
+    subtotal: formatPrice(order.subtotalMinor),
     discount:
-      discountAmount > 0
+      discountAmountMinor > 0
         ? {
-            label: discount?.type === 'percent' ? `Discount (${discount.value}%)` : 'Discount',
-            amount: `- ${formatPrice(discountAmount)}`,
+            label: discount?.type === 'percent' ? `Discount (${discount.percent}%)` : 'Discount',
+            amount: `- ${formatPrice(discountAmountMinor)}`,
           }
         : null,
-    total: formatPrice(order.total),
+    // Tax is reserved for later (always 0 today). If it is ever non-zero the receipt must show it.
+    tax: taxTotalMinor > 0 ? { label: 'Tax', amount: formatPrice(taxTotalMinor) } : null,
+    total: formatPrice(order.totalMinor),
   };
 };
 
@@ -98,7 +96,7 @@ export const buildKitchenTicket = (order) => {
   if (order.orderType === 'takeaway' && details.customerName) destination = details.customerName;
 
   return {
-    orderNumber: formatOrderNumber(order.orderNumber),
+    orderNumber: formatOrderNumber(order.orderNumber, order.terminalCode),
     typeLabel: getOrderTypeLabel(order.orderType),
     destination,
     placedAt: formatDateTime(order.createdAt),
@@ -110,4 +108,3 @@ export const buildKitchenTicket = (order) => {
     itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
   };
 };
-

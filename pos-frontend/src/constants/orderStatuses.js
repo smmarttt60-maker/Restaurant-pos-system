@@ -1,4 +1,5 @@
 // Where an order is in its life, in order. An order moves one step at a time.
+// The ids and their order must match STATUS_LADDER in pos-shared (a test checks this).
 // nextLabel is the text of the button that moves it to the following step.
 export const ORDER_STATUSES = [
   { id: 'new', label: 'New', textClass: 'text-[#f6b100]', nextLabel: 'Start preparing' },

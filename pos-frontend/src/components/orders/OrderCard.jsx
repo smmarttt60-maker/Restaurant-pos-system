@@ -21,7 +21,7 @@ const OrderCard = ({ order, onSelect, onAdvance, showDate }) => {
         className="w-full text-left p-4 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2"
       >
         <div className="order-1 flex-1 md:flex-none md:w-28 md:shrink-0">
-          <p className="text-[#f6b100] text-xl font-bold">{formatOrderNumber(order.orderNumber)}</p>
+          <p className="text-[#f6b100] text-xl font-bold">{formatOrderNumber(order.orderNumber, order.terminalCode)}</p>
           <p className="text-[#ababab] text-xs">
             {showDate ? formatDateTime(order.createdAt) : formatTime(order.createdAt)}
           </p>
@@ -38,7 +38,7 @@ const OrderCard = ({ order, onSelect, onAdvance, showDate }) => {
         </div>
 
         <div className="order-2 md:order-3 text-right shrink-0">
-          <p className="text-[#f5f5f5] font-bold">{formatPrice(order.total ?? 0)}</p>
+          <p className="text-[#f5f5f5] font-bold">{formatPrice(order.totalMinor ?? 0)}</p>
           <div className="mt-1">
             <StatusBadge status={order.status} />
           </div>
@@ -49,7 +49,7 @@ const OrderCard = ({ order, onSelect, onAdvance, showDate }) => {
         <div className="px-4 pb-4">
           <button
             onClick={() => onAdvance(order)}
-            aria-label={`${nextLabel}: order ${formatOrderNumber(order.orderNumber)}`}
+            aria-label={`${nextLabel}: order ${formatOrderNumber(order.orderNumber, order.terminalCode)}`}
             className="w-full bg-[#f6b100] text-[#1a1a1a] font-semibold rounded-lg py-3 md:py-2"
           >
             {nextLabel}

@@ -21,13 +21,13 @@ const OrderDetails = ({ errors }) => {
   if (orderType === 'dine-in') {
     return (
       <Field
-        label="Table number"
+        label="Table number (optional)"
         value={details.tableNumber}
         // keep digits only
         onChange={(e) => setDetail('tableNumber', e.target.value.replace(/\D/g, ''))}
         inputMode="numeric"
         maxLength={3}
-        placeholder="e.g. 5"
+        placeholder="e.g. 5, or leave empty"
         error={errors.tableNumber}
       />
     );

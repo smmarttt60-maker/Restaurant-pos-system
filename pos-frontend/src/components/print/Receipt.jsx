@@ -54,6 +54,12 @@ const Receipt = ({ order, restaurant }) => {
           <span>{receipt.discount.amount}</span>
         </div>
       )}
+      {receipt.tax && (
+        <div className="flex justify-between gap-2">
+          <span>{receipt.tax.label}</span>
+          <span>{receipt.tax.amount}</span>
+        </div>
+      )}
       <div className="flex justify-between gap-2 text-[15px] font-bold mt-1">
         <span>TOTAL</span>
         <span>{receipt.total}</span>

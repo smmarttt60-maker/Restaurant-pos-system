@@ -1,22 +1,20 @@
 import { getSubtotal } from './cartLogic.js';
+import { resolveBusinessDayRule } from './restaurantSettings.js';
+import { CURRENCY } from '@pos-shared/money.js';
+import {
+  calculateDiscountAmountMinor,
+  calculateTotalMinor,
+  describeDiscount,
+  validateDiscountInput,
+} from '@pos-shared/orderRules.js';
+import { getBusinessDay } from '@pos-shared/businessDay.js';
+import { ORDER_SCHEMA_VERSION } from '@pos-shared/orderSchema.js';
+import { createOrderId, isGlobalOrderId, isInNumberSeries, isTerminalCode, formatOrderNumber } from '@pos-shared/orderIdentity.js';
+
+export { formatOrderNumber };
 
 // Order rules as plain functions (no React), so they are easy to test.
-// All money is whole rupees (PKR).
-
-// ---------- Discount maths ----------
-
-// How many rupees are taken off. Always a whole number between 0 and the subtotal,
-// so the total can never go negative.
-export const calculateDiscountAmount = (subtotal, discountType, discountValue) => {
-  const value = Number(discountValue);
-  if (!Number.isFinite(value) || value <= 0) return 0;
-
-  // A percentage is rounded to the nearest whole rupee (10% of Rs 455 = Rs 46)
-  const raw = discountType === 'percent' ? (subtotal * value) / 100 : value;
-  return Math.min(Math.round(raw), subtotal);
-};
-
-export const calculateTotal = (subtotal, discountAmount) => subtotal - discountAmount;
+// ALL money is in PAISA (whole numbers; 100 paisa = Rs 1). The shared maths lives in pos-shared.
 
 // ---------- Validation ----------
 
@@ -24,32 +22,18 @@ export const calculateTotal = (subtotal, discountAmount) => subtotal - discountA
 const normalizePhone = (phone) => phone.replace(/[\s-]/g, '');
 const isValidMobile = (phone) => /^(\+92|0092|92|0)?3\d{9}$/.test(normalizePhone(phone));
 
-// Returns '' if the discount is fine, otherwise a message for the cashier.
-export const validateDiscount = (subtotal, discountType, discountValue) => {
-  const text = String(discountValue).trim();
-  if (text === '') return '';
-
-  const value = Number(text);
-  if (!Number.isFinite(value) || value < 0) return 'Enter a valid discount.';
-  if (discountType === 'percent' && value > 100) return 'Percentage cannot be more than 100.';
-  if (discountType === 'amount') {
-    if (!Number.isInteger(value)) return 'Enter whole rupees.';
-    if (value > subtotal) return 'Discount cannot be more than the subtotal.';
-  }
-  return '';
-};
-
-// Checks the whole order. Returns an object of problems, e.g. { tableNumber: '...' }.
+// Checks the whole order. Returns an object of problems, e.g. { phone: '...' }.
 // An EMPTY object means the order is valid.
-export const validateOrder = ({ items, orderType, details, subtotal, discountType, discountValue }) => {
+export const validateOrder = ({ items, orderType, details, subtotalMinor, discountType, discountValue }) => {
   const errors = {};
 
   if (items.length === 0) errors.cart = 'Add at least one dish.';
 
+  // The table number is OPTIONAL, but if one is typed it must make sense.
   if (orderType === 'dine-in') {
     const table = details.tableNumber.trim();
-    if (!/^\d+$/.test(table) || Number(table) < 1 || Number(table) > 999) {
-      errors.tableNumber = 'Enter a table number (1 to 999).';
+    if (table !== '' && (!/^\d+$/.test(table) || Number(table) < 1 || Number(table) > 999)) {
+      errors.tableNumber = 'Enter a table number from 1 to 999, or leave it empty.';
     }
   }
 
@@ -62,7 +46,7 @@ export const validateOrder = ({ items, orderType, details, subtotal, discountTyp
     }
   }
 
-  const discountError = validateDiscount(subtotal, discountType, discountValue);
+  const discountError = validateDiscountInput(subtotalMinor, discountType, discountValue);
   if (discountError) errors.discount = discountError;
 
   return errors;
@@ -70,63 +54,89 @@ export const validateOrder = ({ items, orderType, details, subtotal, discountTyp
 
 // ---------- Placing an order ----------
 
-// Today's date as "2026-10-29" (the cashier's local date). Used to restart numbering each day.
-export const getDayKey = (date) => {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-};
+// The restaurant's business day for a moment in time, as "2026-10-29".
+// It follows the RESTAURANT's clock and its own start hour (see restaurantSettings.js), not the computer's midnight.
+// Used to restart numbering each business day and for the "today" list.
+export const getDayKey = (date, rule = resolveBusinessDayRule()) => getBusinessDay(date, rule);
 
-// 7 -> "#007"
-export const formatOrderNumber = (number) => `#${String(number).padStart(3, '0')}`;
-
-// The next number for a given day: one more than the highest used that day, or 1.
-export const getNextOrderNumber = (orders, dayKey) => {
-  const numbersToday = orders
-    .filter((order) => order.day === dayKey)
+// The next number a terminal gives out for a business day: one more than the highest already used in that
+// terminal's series that day, or 1. (terminalCode null = the single series used until terminals have codes.)
+// This number is for PEOPLE. The order's identity is its id, which never depends on it.
+export const getNextOrderNumber = (orders, dayKey, terminalCode = null) => {
+  const numbers = orders
+    .filter((order) => isInNumberSeries(order, dayKey, terminalCode))
     .map((order) => order.orderNumber);
-  return numbersToday.length === 0 ? 1 : Math.max(...numbersToday) + 1;
+  return numbers.length === 0 ? 1 : Math.max(...numbers) + 1;
 };
 
-// Keep only the details that belong to this order type.
+// Keep only the details that belong to this order type. An empty table number is saved as null.
 const pickDetails = (orderType, details) => {
-  if (orderType === 'dine-in') return { tableNumber: Number(details.tableNumber) };
+  if (orderType === 'dine-in') {
+    const table = details.tableNumber.trim();
+    return { tableNumber: table === '' ? null : Number(table) };
+  }
   if (orderType === 'takeaway') return { customerName: details.customerName.trim() };
   return { phone: details.phone.trim(), address: details.address.trim() };
 };
 
-// Turns what is on screen into a finished order record.
+const BUILD_OPTIONS = ['businessDayRule', 'terminalCode', 'createId'];
+
+// Turns what is on screen into a finished order record (schema version 2, money in paisa).
 // It is a SNAPSHOT: dish names and prices are copied in, so changing the menu
 // later never changes an old order. Totals are recalculated here from the
 // items, so the saved numbers always add up.
-export const buildOrder = (draft, existingOrders, now) => {
+//
+// IDENTITY: the order gets a globally unique id (draft.orderId if the caller made one for this attempt,
+// otherwise a new one). The readable number (#007, later A-007) is separate and restarts every business day.
+// options: { businessDayRule, terminalCode, createId } (all optional)
+// The business-day rule USED is saved on the order, so the day it was put in can always be explained later,
+// even after the restaurant changes its setting. A saved order's day is never recalculated.
+// taxLines / taxTotalMinor / invoice are RESERVED for tax-authority invoicing. They are empty for now.
+export const buildOrder = (draft, existingOrders, now, options = {}) => {
   const { items, orderType, details, discountType, discountValue } = draft;
-  const day = getDayKey(now);
-  const orderNumber = getNextOrderNumber(existingOrders, day);
+  const unknown = Object.keys(options).filter((key) => !BUILD_OPTIONS.includes(key));
+  if (unknown.length > 0) throw new RangeError(`Unknown option for buildOrder: ${unknown.join(', ')}`);
+  const { businessDayRule = resolveBusinessDayRule(), terminalCode = null, createId = createOrderId } = options;
+  if (terminalCode !== null && !isTerminalCode(terminalCode)) throw new RangeError('The terminal code is not valid.');
+
+  const id = draft.orderId ?? createId();
+  if (!isGlobalOrderId(id)) throw new RangeError('An order id must be a globally unique id.');
+
+  const day = getDayKey(now, businessDayRule);
+  const orderNumber = getNextOrderNumber(existingOrders, day, terminalCode);
 
   const copiedItems = items.map((item) => ({
     id: item.id,
     name: item.name,
-    price: item.price,
+    unitPriceMinor: item.unitPriceMinor,
     quantity: item.quantity,
+    taxCategoryId: null,
   }));
-  const subtotal = getSubtotal(copiedItems);
-  const discountAmount = calculateDiscountAmount(subtotal, discountType, discountValue);
+  const subtotalMinor = getSubtotal(copiedItems);
+  const discountAmountMinor = calculateDiscountAmountMinor(subtotalMinor, discountType, discountValue);
 
   return {
-    id: `${day}-${String(orderNumber).padStart(3, '0')}`,
+    schemaVersion: ORDER_SCHEMA_VERSION,
+    id,
     day,
+    businessDayRule: { timeZone: businessDayRule.timeZone, startHour: businessDayRule.startHour },
     orderNumber,
+    terminalCode,
     createdAt: now.toISOString(),
     status: 'new',
     statusHistory: [{ status: 'new', at: now.toISOString() }],
+    source: 'pos',
+    currency: CURRENCY,
     orderType,
     details: pickDetails(orderType, details),
     items: copiedItems,
-    subtotal,
-    discount: { type: discountType, value: Number(discountValue) || 0 },
-    discountAmount,
-    total: calculateTotal(subtotal, discountAmount),
+    subtotalMinor,
+    discount: describeDiscount(discountType, discountValue),
+    discountAmountMinor,
+    taxLines: [],
+    taxTotalMinor: 0,
+    totalMinor: calculateTotalMinor(subtotalMinor, discountAmountMinor, 0),
+    invoice: null,
   };
 };
 
@@ -134,8 +144,8 @@ export const buildOrder = (draft, existingOrders, now) => {
 
 // Which orders to list, newest first. view is 'today' or 'all'.
 // [...shown] makes a copy, because sort() would otherwise reorder the saved list itself.
-export const getOrdersForView = (orders, view, now) => {
-  const todayKey = getDayKey(now);
+export const getOrdersForView = (orders, view, now, rule = resolveBusinessDayRule()) => {
+  const todayKey = getDayKey(now, rule);
   const shown = view === 'today' ? orders.filter((order) => order.day === todayKey) : orders;
   return [...shown].sort(
     (a, b) =>

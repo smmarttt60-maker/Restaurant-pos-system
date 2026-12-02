@@ -1,0 +1,13 @@
+        {
+  "name": "pos-shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rules shared by the POS frontend, the backend and (later) the desktop app: money, discounts, order totals, status steps, business day. Plain JavaScript with no dependencies, no React, and no browser or Node-only code.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.0"
+  }
+}

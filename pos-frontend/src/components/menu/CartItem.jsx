@@ -36,7 +36,7 @@ const CartItem = ({ item }) => {
             <FaPlus size={12} />
           </button>
         </div>
-        <p className="text-[#f6b100] font-bold">{formatPrice(item.price * item.quantity)}</p>
+        <p className="text-[#f6b100] font-bold">{formatPrice(item.unitPriceMinor * item.quantity)}</p>
       </div>
     </div>
   );

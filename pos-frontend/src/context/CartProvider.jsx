@@ -8,7 +8,7 @@ import {
   getTotalItems,
   getSubtotal,
 } from '../utilis/cartLogic';
-import { calculateDiscountAmount, calculateTotal } from '../utilis/orderLogic';
+import { calculateDiscountAmountMinor, calculateTotalMinor } from '@pos-shared/orderRules.js';
 
 const emptyDetails = { tableNumber: '', customerName: '', phone: '', address: '' };
 
@@ -40,16 +40,16 @@ const CartProvider = ({ children }) => {
   };
 
   // Calculated, never stored, so they always match the cart.
-  const subtotal = getSubtotal(cartItems);
-  const discountAmount = calculateDiscountAmount(subtotal, discountType, discountValue);
-  const total = calculateTotal(subtotal, discountAmount);
+  const subtotalMinor = getSubtotal(cartItems);
+  const discountAmountMinor = calculateDiscountAmountMinor(subtotalMinor, discountType, discountValue);
+  const totalMinor = calculateTotalMinor(subtotalMinor, discountAmountMinor);
 
   const value = {
     cartItems,
     totalItems: getTotalItems(cartItems),
-    subtotal,
-    discountAmount,
-    total,
+    subtotalMinor,
+    discountAmountMinor,
+    totalMinor,
     orderType,
     details,
     discountType,

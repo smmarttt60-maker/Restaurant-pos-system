@@ -14,7 +14,7 @@ const Menu = () => {
 
   // Phone only: is the full-screen cart open? (Tablet and up always show the cart.)
   const [cartOpen, setCartOpen] = useState(false);
-  const { totalItems, total } = useCart();
+  const { totalItems, totalMinor } = useCart();
   // When the cart becomes empty (cleared, last dish removed, or order placed) go back to the menu.
   if (cartOpen && totalItems === 0) setCartOpen(false);
 
@@ -71,7 +71,7 @@ const Menu = () => {
             <span>
               View order · {totalItems} {totalItems === 1 ? 'item' : 'items'}
             </span>
-            <span>{formatPrice(total)}</span>
+            <span>{formatPrice(totalMinor)}</span>
           </button>
         </div>
       )}

@@ -1,12 +1,10 @@
 // Order status rules as plain functions (no React), so they are easy to test.
+// The order of the steps lives in pos-shared, so the server uses exactly the same ladder.
 import { ORDER_STATUSES } from '../constants/orderStatuses.js';
+import { getNextStatusId } from '@pos-shared/statusRules.js';
 
 // The step after this one, or null if there is none (completed, or an unknown status).
-export const getNextStatus = (statusId) => {
-  const index = ORDER_STATUSES.findIndex((status) => status.id === statusId);
-  if (index === -1 || index === ORDER_STATUSES.length - 1) return null;
-  return ORDER_STATUSES[index + 1].id;
-};
+export const getNextStatus = getNextStatusId;
 
 // Moves an order forward one step and records when. Returns a NEW order
 // (the old one is not changed), or null if the order cannot move forward.

@@ -1,7 +1,8 @@
 // Cart rules as plain functions. Each one takes the current cart (an array)
 // and RETURNS a new array. Nothing is changed in place, which is what React
 // needs in order to notice that the cart changed.
-// Prices are whole rupees, so the maths never has decimal errors.
+// Prices are WHOLE PAISA (100 paisa = Rs 1), so the maths never has decimal errors.
+import { sumLinesMinor } from '@pos-shared/orderRules.js';
 
 // Add a dish. If it is already in the cart, just add 1 to its quantity.
 export const addItem = (items, menuItem) => {
@@ -13,7 +14,7 @@ export const addItem = (items, menuItem) => {
   }
   return [
     ...items,
-    { id: menuItem.id, name: menuItem.name, price: menuItem.price, quantity: 1 },
+    { id: menuItem.id, name: menuItem.name, unitPriceMinor: menuItem.priceMinor, quantity: 1 },
   ];
 };
 
@@ -33,5 +34,4 @@ export const removeItem = (items, id) => items.filter((item) => item.id !== id);
 export const getTotalItems = (items) =>
   items.reduce((sum, item) => sum + item.quantity, 0);
 
-export const getSubtotal = (items) =>
-  items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+export const getSubtotal = (items) => sumLinesMinor(items);

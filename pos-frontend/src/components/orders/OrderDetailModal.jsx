@@ -29,12 +29,12 @@ const OrderDetailModal = ({ order, onClose, onAdvance }) => {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Order ${formatOrderNumber(order.orderNumber)}`}
+        aria-label={`Order ${formatOrderNumber(order.orderNumber, order.terminalCode)}`}
         className="bg-[#1a1a1a] rounded-lg w-[480px] max-w-full max-h-[85dvh] overflow-y-auto p-4 md:p-6"
       >
         <div className="flex justify-between items-start gap-3">
           <div>
-            <h2 className="text-[#f6b100] text-2xl font-bold">{formatOrderNumber(order.orderNumber)}</h2>
+            <h2 className="text-[#f6b100] text-2xl font-bold">{formatOrderNumber(order.orderNumber, order.terminalCode)}</h2>
             <p className="text-[#ababab] text-sm">{formatDateTime(order.createdAt)}</p>
           </div>
           <StatusBadge status={order.status} />
@@ -58,7 +58,7 @@ const OrderDetailModal = ({ order, onClose, onAdvance }) => {
               <span>
                 {item.quantity} × {item.name}
               </span>
-              <span className="whitespace-nowrap">{formatPrice(item.price * item.quantity)}</span>
+              <span className="whitespace-nowrap">{formatPrice(item.unitPriceMinor * item.quantity)}</span>
             </div>
           ))}
         </div>
@@ -66,17 +66,17 @@ const OrderDetailModal = ({ order, onClose, onAdvance }) => {
         <div className="mt-3 border-t border-[#343434] pt-3">
           <div className="flex justify-between text-[#ababab]">
             <span>Subtotal</span>
-            <span>{formatPrice(order.subtotal ?? 0)}</span>
+            <span>{formatPrice(order.subtotalMinor ?? 0)}</span>
           </div>
-          {order.discountAmount > 0 && (
+          {order.discountAmountMinor > 0 && (
             <div className="flex justify-between text-[#ababab]">
-              <span>Discount{discount?.type === 'percent' ? ` (${discount.value}%)` : ''}</span>
-              <span>- {formatPrice(order.discountAmount)}</span>
+              <span>Discount{discount?.type === 'percent' ? ` (${discount.percent}%)` : ''}</span>
+              <span>- {formatPrice(order.discountAmountMinor)}</span>
             </div>
           )}
           <div className="flex justify-between text-[#f5f5f5] font-bold text-lg mt-1">
             <span>Total</span>
-            <span>{formatPrice(order.total ?? 0)}</span>
+            <span>{formatPrice(order.totalMinor ?? 0)}</span>
           </div>
         </div>
 

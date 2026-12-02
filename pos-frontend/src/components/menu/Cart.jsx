@@ -15,9 +15,9 @@ const Cart = ({ isOpen = false, onClose = () => {} }) => {
   const {
     cartItems,
     totalItems,
-    subtotal,
-    discountAmount,
-    total,
+    subtotalMinor,
+    discountAmountMinor,
+    totalMinor,
     orderType,
     details,
     discountType,
@@ -36,7 +36,7 @@ const Cart = ({ isOpen = false, onClose = () => {} }) => {
     items: cartItems,
     orderType,
     details,
-    subtotal,
+    subtotalMinor,
     discountType,
     discountValue,
   });
@@ -104,17 +104,17 @@ const Cart = ({ isOpen = false, onClose = () => {} }) => {
         </div>
         <div className="flex justify-between text-[#ababab] text-sm mt-1">
           <span>Subtotal</span>
-          <span>{formatPrice(subtotal)}</span>
+          <span>{formatPrice(subtotalMinor)}</span>
         </div>
-        {discountAmount > 0 && (
+        {discountAmountMinor > 0 && (
           <div className="flex justify-between text-[#ababab] text-sm mt-1">
             <span>Discount</span>
-            <span>- {formatPrice(discountAmount)}</span>
+            <span>- {formatPrice(discountAmountMinor)}</span>
           </div>
         )}
         <div className="flex justify-between text-[#f5f5f5] font-bold text-lg mt-2">
           <span>Total</span>
-          <span>{formatPrice(total)}</span>
+          <span>{formatPrice(totalMinor)}</span>
         </div>
 
         <button
